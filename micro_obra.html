@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Onda sonora</title>
+  <style>
+    html,body{height:100%;margin:0;background:#0a0a0a;color:#fff;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;overflow:hidden}
+    #canvas{width:100vw;height:100vh;display:block;}
+    .ui{position:fixed;top:12px;left:12px;background:rgba(0,0,0,0.45);padding:10px;border-radius:10px;backdrop-filter:blur(8px);font-size:13px}
+    .ui h1{margin:0 0 6px 0;font-size:14px}
+    .ui p{margin:0;opacity:0.8}
+    .credit{position:fixed;bottom:12px;right:12px;font-size:12px;opacity:0.7}
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="ui">
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = innerWidth;
+let H = canvas.height = innerHeight;
+window.addEventListener('resize',()=>{W=canvas.width=innerWidth;H=canvas.height=innerHeight;});
+
+// --- Audio Setup ---
+const AudioContext = window.AudioContext || window.webkitAudioContext;
+const ac = new AudioContext();
+let master = ac.createGain();
+master.connect(ac.destination);
+master.gain.value = 0;
+
+let audioBuffer, source;
+fetch('sonido.mp3')
+  .then(r => r.arrayBuffer())
+  .then(b => ac.decodeAudioData(b))
+  .then(buf => audioBuffer = buf);
+
+function startSound() {
+  if (ac.state === 'suspended') ac.resume();
+  if (!audioBuffer) return;
+  source = ac.createBufferSource();
+  source.buffer = audioBuffer;
+  source.loop = true;
+  const gain = ac.createGain();
+  gain.gain.value = 0;
+  source.connect(gain).connect(master);
+  master.gain.linearRampToValueAtTime(0.7, ac.currentTime + 0.5);
+  gain.gain.linearRampToValueAtTime(0.8, ac.currentTime + 0.5);
+  source.start();
+}
+
+function stopSound() {
+  master.gain.linearRampToValueAtTime(0, ac.currentTime + 0.5);
+  if (source) source.stop(ac.currentTime + 0.5);
+}
+
+// --- Idle logic ---
+let lastActivity = Date.now();
+let idleThreshold = 800; // ms
+let isIdle = false;
+function markActivity(){lastActivity = Date.now(); if(isIdle){stopSound(); isIdle=false;}}
+window.addEventListener('mousemove',markActivity);
+window.addEventListener('keydown',markActivity);
+
+setInterval(()=>{
+  if(Date.now()-lastActivity>idleThreshold){if(!isIdle){isIdle=true;startSound();}}
+},150);
+
+function startSound(){
+  if(ac.state==='suspended') ac.resume();
+  master.gain.linearRampToValueAtTime(0.7,ac.currentTime+0.4);
+  oscGain.gain.linearRampToValueAtTime(0.3,ac.currentTime+0.4);
+}
+function stopSound(){
+  master.gain.linearRampToValueAtTime(0,ac.currentTime+0.4);
+  oscGain.gain.linearRampToValueAtTime(0,ac.currentTime+0.4);
+}
+
+// --- Visual (onda sincronizada) ---
+let t=0;
+function draw(){
+  ctx.fillStyle = 'rgba(10,10,10,0.25)';
+  ctx.fillRect(0,0,W,H);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  const amp = isIdle?H*0.25:H*0.05;
+  const freq = isIdle?0.015:0.03;
+  const color = isIdle?'#66ffcc':'#555';
+  ctx.strokeStyle=color;
+  for(let x=0;x<W;x++){
+    const y = H/2 + Math.sin(x*freq + t/15)*amp*Math.sin(t/80);
+    if(x===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+
+  t+=isIdle?1.6:0.8;
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// --- Activate audio ---
+window.addEventListener('click',()=>{if(ac.state==='suspended') ac.resume();});
+
+</script>
+</body>
+</html>
